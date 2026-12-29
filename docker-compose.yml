@@ -1,0 +1,138 @@
+name: trustledger
+
+x-peer: &peer
+  image: hyperledger/fabric-peer:2.5
+  restart: unless-stopped
+  command: peer node start
+  depends_on:
+    setup: { condition: service_completed_successfully }
+
+x-peer-env: &peer-env
+  FABRIC_LOGGING_SPEC: WARNING
+  CORE_PEER_LISTENADDRESS: 0.0.0.0:7051
+  CORE_PEER_TLS_ENABLED: "true"
+  CORE_VM_ENDPOINT: "" # chaincode runs as its own service, no Docker socket needed
+
+services:
+  setup:
+    image: hyperledger/fabric-tools:2.5
+    command: sh /network/setup.sh
+    volumes:
+      - ./network:/network:ro
+      - crypto:/crypto
+
+  orderer:
+    image: hyperledger/fabric-orderer:2.5
+    restart: unless-stopped
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    environment:
+      FABRIC_LOGGING_SPEC: WARNING
+      ORDERER_GENERAL_LISTENADDRESS: 0.0.0.0
+      ORDERER_GENERAL_LOCALMSPID: OrdererMSP
+      ORDERER_GENERAL_LOCALMSPDIR: /crypto/organizations/ordererOrganizations/example.com/orderers/orderer.example.com/msp
+      ORDERER_GENERAL_TLS_ENABLED: "true"
+      ORDERER_GENERAL_TLS_CERTIFICATE: /crypto/organizations/ordererOrganizations/example.com/orderers/orderer.example.com/tls/server.crt
+      ORDERER_GENERAL_TLS_PRIVATEKEY: /crypto/organizations/ordererOrganizations/example.com/orderers/orderer.example.com/tls/server.key
+      ORDERER_GENERAL_TLS_ROOTCAS: "[/crypto/organizations/ordererOrganizations/example.com/orderers/orderer.example.com/tls/ca.crt]"
+      ORDERER_GENERAL_BOOTSTRAPMETHOD: none
+      ORDERER_CHANNELPARTICIPATION_ENABLED: "true"
+      ORDERER_ADMIN_LISTENADDRESS: 0.0.0.0:7053
+    volumes:
+      - crypto:/crypto:ro
+      - orderer-data:/var/hyperledger/production
+    networks:
+      default: { aliases: [orderer.example.com] }
+
+  peer0-org1:
+    <<: *peer
+    environment:
+      <<: *peer-env
+      CORE_PEER_ID: peer0.org1.example.com
+      CORE_PEER_ADDRESS: peer0.org1.example.com:7051
+      CORE_PEER_GOSSIP_BOOTSTRAP: peer0.org1.example.com:7051
+      CORE_PEER_GOSSIP_EXTERNALENDPOINT: peer0.org1.example.com:7051
+      CORE_PEER_LOCALMSPID: Org1MSP
+      CORE_PEER_MSPCONFIGPATH: /crypto/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/msp
+      CORE_PEER_TLS_CERT_FILE: /crypto/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/tls/server.crt
+      CORE_PEER_TLS_KEY_FILE: /crypto/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/tls/server.key
+      CORE_PEER_TLS_ROOTCERT_FILE: /crypto/organizations/peerOrganizations/org1.example.com/peers/peer0.org1.example.com/tls/ca.crt
+    volumes:
+      - crypto:/crypto:ro
+      - peer1-data:/var/hyperledger/production
+    networks:
+      default: { aliases: [peer0.org1.example.com] }
+
+  peer0-org2:
+    <<: *peer
+    environment:
+      <<: *peer-env
+      CORE_PEER_ID: peer0.org2.example.com
+      CORE_PEER_ADDRESS: peer0.org2.example.com:7051
+      CORE_PEER_GOSSIP_BOOTSTRAP: peer0.org2.example.com:7051
+      CORE_PEER_GOSSIP_EXTERNALENDPOINT: peer0.org2.example.com:7051
+      CORE_PEER_LOCALMSPID: Org2MSP
+      CORE_PEER_MSPCONFIGPATH: /crypto/organizations/peerOrganizations/org2.example.com/peers/peer0.org2.example.com/msp
+      CORE_PEER_TLS_CERT_FILE: /crypto/organizations/peerOrganizations/org2.example.com/peers/peer0.org2.example.com/tls/server.crt
+      CORE_PEER_TLS_KEY_FILE: /crypto/organizations/peerOrganizations/org2.example.com/peers/peer0.org2.example.com/tls/server.key
+      CORE_PEER_TLS_ROOTCERT_FILE: /crypto/organizations/peerOrganizations/org2.example.com/peers/peer0.org2.example.com/tls/ca.crt
+    volumes:
+      - crypto:/crypto:ro
+      - peer2-data:/var/hyperledger/production
+    networks:
+      default: { aliases: [peer0.org2.example.com] }
+
+  chaincode:
+    build: ./chaincode
+    restart: unless-stopped
+    depends_on:
+      setup: { condition: service_completed_successfully }
+    volumes:
+      - crypto:/crypto:ro
+
+  deploy:
+    image: hyperledger/fabric-tools:2.5
+    command: sh /network/deploy.sh
+    depends_on:
+      orderer: { condition: service_started }
+      peer0-org1: { condition: service_started }
+      peer0-org2: { condition: service_started }
+      chaincode: { condition: service_started }
+    volumes:
+      - ./network:/network:ro
+      - crypto:/crypto:ro
+
+  ipfs:
+    image: ipfs/kubo:v0.43.2
+    restart: unless-stopped
+    # Offline: evidence is never announced to the public IPFS network
+    command: daemon --offline --migrate=true
+    volumes:
+      - ipfs-data:/data/ipfs
+
+  api:
+    build: ./api
+    restart: unless-stopped
+    depends_on:
+      deploy: { condition: service_completed_successfully }
+    volumes:
+      - crypto:/crypto:ro
+
+  web:
+    build:
+      context: ./web
+      args:
+        NEXT_PUBLIC_ADMIN_PIN: ${ADMIN_PIN:-adminAlpha}
+    restart: unless-stopped
+    depends_on:
+      api: { condition: service_started }
+      ipfs: { condition: service_healthy }
+    ports:
+      - "127.0.0.1:${WEB_PORT:-3000}:3000"
+
+volumes:
+  crypto:
+  orderer-data:
+  peer1-data:
+  peer2-data:
+  ipfs-data:

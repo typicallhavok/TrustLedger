@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+@theme inline {
+  --font-sans: var(--font-plex), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-plex-mono), ui-monospace, monospace;
+}
+
+@theme {
+  --color-paper: #f4f3ee;
+  --color-surface: #ffffff;
+  --color-ink: #161a1d;
+  --color-muted: #646c72;
+  --color-line: #e3e1d9;
+  --color-night: #0f1a17;
+  --color-brand: #12604c;
+  --color-brand-dark: #0c4637;
+  --color-brand-soft: #e2efe9;
+  --color-warn: #8a5300;
+  --color-warn-soft: #fbefd6;
+  --color-bad: #a22f28;
+  --color-bad-soft: #fae7e5;
+
+  --animate-slide: slide 0.22s ease-out;
+  @keyframes slide {
+    from {
+      transform: translateX(24px);
+      opacity: 0;
+    }
+  }
+}
+
+@layer base {
+  body {
+    @apply bg-paper font-sans text-ink antialiased;
+  }
+  button,
+  select,
+  [type="checkbox"] {
+    cursor: pointer;
+  }
+  button:disabled {
+    cursor: not-allowed;
+  }
+  :focus-visible {
+    outline: 2px solid var(--color-brand);
+    outline-offset: 2px;
+  }
+}
+
+@layer components {
+  .btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-lg border border-line bg-surface px-3.5 py-2 text-sm font-medium transition hover:border-ink/30 disabled:opacity-50;
+  }
+  .btn-primary {
+    @apply border-brand bg-brand text-white hover:border-brand-dark hover:bg-brand-dark;
+  }
+  .input {
+    @apply w-full rounded-lg border border-line bg-surface px-3 py-2 text-sm placeholder:text-muted/70 focus:border-brand focus:outline-none;
+  }
+  .label {
+    @apply mb-1.5 block text-xs font-medium text-muted;
+  }
+  .card {
+    @apply rounded-xl border border-line bg-surface;
+  }
+  .th {
+    @apply px-4 py-3 text-left text-xs font-medium text-muted;
+  }
+  .td {
+    @apply px-4 py-3 text-sm;
+  }
+}
